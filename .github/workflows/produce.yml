@@ -119,6 +119,9 @@ jobs:
           shots in order starting at 0:00, audio track = narration.wav at 0:00,
           then add your own music. The finished video with music is in the
           video-N artifact.
+          assets/ holds the original untouched pictures used in the video
+          (AI paintings, Wikimedia art; small grey depth maps may appear there
+          too, ignore them), so you can re-crop or re-frame any shot yourself.
           KIT
 
       - name: Upload video package (manual-upload mode)
@@ -145,6 +148,8 @@ jobs:
             ${{ steps.produce.outputs.out_dir }}narration.wav
             ${{ steps.produce.outputs.out_dir }}subtitles.srt
             ${{ steps.produce.outputs.out_dir }}EDITING-KIT.txt
+            ${{ steps.produce.outputs.out_dir }}assets/*.jpg
+            ${{ steps.produce.outputs.out_dir }}assets/*.png
 
       - name: Save history
         if: steps.setup.outputs.ready == 'true'
