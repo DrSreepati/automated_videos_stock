@@ -216,7 +216,7 @@ def main():
                 if j.get("quote"):
                     continue
                 for sh in j["shots"]:
-                    if sh["kind"] == "image" and sh.get("aspect", 0) >= 1.42 and sh.get("source") != "placeholder":
+                    if sh["kind"] == "image" and sh.get("aspect", 0) >= 0.5 and sh.get("source") != "placeholder":
                         if sh["path"] not in done:
                             done[sh["path"]] = depth.estimate(sh["path"], out / "assets")
                         if done[sh["path"]]:
