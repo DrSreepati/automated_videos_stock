@@ -107,16 +107,18 @@ class Fetcher:
         allowed = look(self.cfg).get("sources")
         if allowed and src not in allowed:  # e.g. graphic novel: a real painting or old film breaks the drawn look
             src, q = "ai", ai_q
-        # no stock footage: paintings (generated or real) and, rarely, archival film only
+        # paintings (generated or real), rarely archival film, and stock video for timeless atmosphere
         if allowed == ["ai"]:  # drawn look: when the AI is out, repeat a drawing rather than mix in a real painting
             order = [] if (self._ai_off and self.pool) else [("ai", q)]
             if not self.pool:  # nothing drawn yet to repeat: a real painting beats an empty frame
                 order.append(("art", art_q))
         elif src == "film":
             order = [("film", q), ("art", art_q), ("ai", ai_q)]
+        elif src == "stock":
+            order = [("stock", q), ("art", art_q), ("ai", ai_q)]
         elif src == "art":
             order = [("art", q), ("ai", ai_q)]
-        else:  # "ai", and old plans that still say "stock"
+        else:  # "ai" and old plans
             order = [("ai", q), ("art", art_q)]
         for kind, query in order:
             if not query:
