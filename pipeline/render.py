@@ -39,7 +39,7 @@ GRADE = ("eq=contrast=1.12:saturation=0.78:brightness=-0.03,"
          "vignette=PI/4.2,noise=alls=6:allf=t")
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS)]
 XFADE = 15            # crossfade length in frames (0.6 s)
-FULL_BLEED_MIN = 1.42  # aspect ratio from which a work fills the screen; narrower ones are framed
+FULL_BLEED_MIN = 0.50  # every picture and clip fills the whole screen (cover crop + camera move); only archival film keeps its framed card
 CARD_MAX = (0.80, 0.86)
 UA = "DharmaPipeline/1.1 (video essay renderer)"
 
