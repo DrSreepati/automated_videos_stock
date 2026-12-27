@@ -31,8 +31,13 @@ How pictures are chosen (this matters more than anything):
     concrete motif that old films really show: "Ganges Benares bathing
     ghats", "Indian temple procession", "ocean waves", "funeral pyre".
     Never use film for a person or a story scene.
-  * There is NO stock
-    footage on this channel: no modern video, no generic clips.
+  * "stock": free stock video (Pexels). Never for named people or story
+    scenes; only for timeless atmosphere a camera can really capture:
+    "ocean waves", "fog forest", "river aerial", "candle flame",
+    "storm clouds", "himalaya mountains", "wheat field", "temple oil
+    lamps". "query" is 1-3 plain search words only; longer phrases find
+    nothing. Nothing visibly modern (cars, glass towers, phones,
+    western dress). When in doubt, prefer "ai" or "art".
 - Never the same picture idea twice in a row.
 - Every shot also has "art": a Commons artwork query to use if the main
   source has nothing (for "art" shots repeat the query).
@@ -55,7 +60,7 @@ On-screen text (this channel shows a lot of text; never on verse paragraphs):
   "at" must appear literally in the paragraph. Otherwise null.
 
 For each numbered paragraph below, plan {shots_hint} shots. For each shot:
-- "source": "ai", "art" or "film"
+- "source": "ai", "art", "film" or "stock"
 - "query": the picture description (ai) or search query (art, film)
 - "art": a Commons artwork query as fallback
 - "idea": 3-8 words: what the picture stands for
