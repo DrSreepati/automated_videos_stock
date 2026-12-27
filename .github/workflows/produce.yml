@@ -112,6 +112,13 @@ jobs:
           mkdir -p release
           cp "$OUT"final.mp4 release/video.mp4
           cp "$OUT"thumbnail.jpg "$OUT"title.txt "$OUT"description.txt "$OUT"tags.txt "$OUT"subtitles.srt release/ 2>/dev/null || true
+          cat > "$OUT/EDITING-KIT.txt" <<'KIT'
+          Silent scene clips (shots/NNNN.mp4) in filename order + narration.wav
+          (clean voice, no music) + subtitles.srt. In your editor: video track =
+          shots in order starting at 0:00, audio track = narration.wav at 0:00,
+          then add your own music. The finished video with music is in the
+          video-N artifact.
+          KIT
 
       - name: Upload video package (manual-upload mode)
         id: package
@@ -122,6 +129,21 @@ jobs:
           retention-days: 14
           compression-level: 0
           path: release/
+
+      - name: Upload editing kit (scene clips + clean narration)
+        id: kit
+        if: steps.setup.outputs.ready == 'true' && steps.produce.outputs.out_dir != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: editing-kit-${{ github.run_number }}
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: warn
+          path: |
+            ${{ steps.produce.outputs.out_dir }}shots/*.mp4
+            ${{ steps.produce.outputs.out_dir }}narration.wav
+            ${{ steps.produce.outputs.out_dir }}subtitles.srt
+            ${{ steps.produce.outputs.out_dir }}EDITING-KIT.txt
 
       - name: Save history
         if: steps.setup.outputs.ready == 'true'
@@ -138,6 +160,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ARTIFACT_URL: ${{ steps.package.outputs.artifact-url }}
+          KIT_URL: ${{ steps.kit.outputs.artifact-url }}
         run: |
           R=${{ steps.produce.outputs.out_dir }}result.json
           ID=$(jq -r .video_id "$R")
@@ -150,6 +173,7 @@ jobs:
             else
               echo "### Download"
               echo "${ARTIFACT_URL:-$RUN_URL} (zip with video.mp4, subtitles.srt, thumbnail.jpg, title, description, tags; kept 14 days)"
+              echo "Editing kit (silent scene clips + narration.wav + subtitles): ${KIT_URL}"
               echo
               echo "### Title"
               echo '```'; cat release/title.txt; echo; echo '```'
