@@ -2,8 +2,10 @@
 
 Look ("classical art montage"):
 - paintings move with a very slow Ken Burns drift
-- landscape works fill the frame; portrait works and archival film sit centred
-  on black with rounded corners, like a projected slide or 16mm reel
+- landscape works fill the frame; portrait works start fully visible as a sharp
+  card over a blurred, darkened copy of the same picture and then slowly grow
+  until they fill the frame (faces never cropped at the start); archival film
+  keeps its framed card on black, like a projected slide or 16mm reel
 - archival film is toned sepia with a slight flicker
 - shots inside a paragraph crossfade; paragraphs change with a hard cut
   (always in a speech pause)
@@ -39,7 +41,9 @@ GRADE = ("eq=contrast=1.12:saturation=0.78:brightness=-0.03,"
          "vignette=PI/4.2,noise=alls=6:allf=t")
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS)]
 XFADE = 15            # crossfade length in frames (0.6 s)
-FULL_BLEED_MIN = 0.50  # every picture and clip fills the whole screen (cover crop + camera move); only archival film keeps its framed card
+FULL_BLEED_MIN = 1.20  # aspect >= 1.2 fills the whole screen (cover crop + camera move); narrower/portrait
+                       # pictures sit as a full-height sharp card over a blurred, darkened copy of the
+                       # same picture (no black bars, nothing cropped), so faces always stay visible
 CARD_MAX = (0.80, 0.86)
 UA = "DharmaPipeline/1.1 (video essay renderer)"
 
@@ -69,6 +73,80 @@ def _rounded(w: int, h: int, r: int = 26) -> np.ndarray:
     return _MASKS[(w, h)]
 
 
+def _fill_size(aspect: float) -> tuple[int, int]:
+    """Card that uses the full frame height (for the blur-fill look)."""
+    h = H
+    w = h * aspect
+    if w > W * 0.94:          # safety for wider-than-expected cards
+        w = W * 0.94
+        h = w / aspect
+    return int(w) // 2 * 2, int(h) // 2 * 2
+
+
+def _blur_bg(src: Image.Image) -> np.ndarray:
+    """Blurred, darkened cover copy of the picture that fills the whole 1920x1080 frame."""
+    s = max(W / src.width, H / src.height) * 1.12
+    bg = src.resize((round(src.width * s), round(src.height * s)), Image.LANCZOS)
+    x, y = (bg.width - W) // 2, (bg.height - H) // 2
+    bg = bg.crop((x, y, x + W, y + H)).filter(ImageFilter.GaussianBlur(26))
+    bg = Image.blend(bg, Image.new("RGB", (W, H), (8, 6, 5)), 0.52)
+    return np.asarray(bg)
+
+
+def _on_bg(card: np.ndarray, bg: np.ndarray) -> np.ndarray:
+    """Sharp card, rounded corners, alpha-blended over the blurred background."""
+    h, w = card.shape[:2]
+    out = bg.copy()
+    y, x = (H - h) // 2, (W - w) // 2
+    m = _rounded(w, h)
+    region = out[y:y + h, x:x + w].astype(np.float32) * (1.0 - m) + card.astype(np.float32) * m
+    out[y:y + h, x:x + w] = np.clip(region, 0, 255).astype(np.uint8)
+    return out
+
+
+def _grow_frames(src: Image.Image, bg: np.ndarray, n: int):
+    """Narrow/portrait picture: start fully visible as a small sharp card over the
+    blurred background, then slowly grow until it covers the whole frame; the shot
+    then cuts to the next one. The whole picture is readable first, the push-in at
+    the end acts as the transition."""
+    a = src.width / src.height
+    s = max(W / src.width, H / src.height)           # exact cover scale: no overscan,
+    img = src.resize((round(src.width * s), round(src.height * s)), Image.LANCZOS)  # the grow
+    iw, ih = img.size                                 # must reach full frame exactly at the end
+    cover_w = min(iw, ih * W / H)
+    cover_h = cover_w * H / W
+    h0 = H * random.uniform(0.58, 0.72)              # start: the whole picture is visible
+    w0 = max(200.0, min(W * 0.94, h0 * a))
+    h0 = w0 / a
+    base_mask = Image.new("L", (192, 108), 0)        # rounded corners, built once and
+    ImageDraw.Draw(base_mask).rounded_rectangle((0, 0, 191, 107), 5, fill=255)  # scaled per frame
+    for i in range(n):
+        t = i / max(1, n - 1)
+        te = t * t * (3 - 2 * t)                      # smooth ease in and out
+        bw = iw - (iw - cover_w) * te                 # sampled window in the picture shrinks...
+        bh = ih - (ih - cover_h) * te
+        oh = int(h0 + (H - h0) * te) // 2 * 2          # ...while the card grows to full screen
+        ow = int(oh * bw / bh) // 2 * 2
+        if oh >= H - 2 or ow >= W - 2:                # end state: exact full-frame cover crop
+            cy = ih * 0.45
+            y0 = min(max(cy - cover_h / 2, 0), max(0, ih - cover_h))
+            x0 = min(max(iw / 2 - cover_w / 2, 0), max(0, iw - cover_w))
+            yield np.asarray(img.transform((W, H), Image.Transform.EXTENT,
+                                           (x0, y0, x0 + cover_w, y0 + cover_h), Image.BILINEAR))
+            continue
+        cy = ih * (0.5 - 0.05 * te)                    # window drifts slightly high: faces in
+        y0 = min(max(cy - bh / 2, 0), max(0, ih - bh))   # portraits are usually upper-half
+        x0 = min(max(iw / 2 - bw / 2, 0), max(0, iw - bw))
+        fr = np.asarray(img.transform((ow, oh), Image.Transform.EXTENT,
+                                      (x0, y0, x0 + bw, y0 + bh), Image.BILINEAR))
+        out = bg.copy()
+        y, x = (H - oh) // 2, (W - ow) // 2
+        m = (np.asarray(base_mask.resize((ow, oh), Image.BILINEAR), dtype=np.float32) / 255)[..., None]
+        region = out[y:y + oh, x:x + ow].astype(np.float32) * (1.0 - m) + fr.astype(np.float32) * m
+        out[y:y + oh, x:x + ow] = np.clip(region, 0, 255).astype(np.uint8)
+        yield out
+
+
 def _on_black(card: np.ndarray) -> np.ndarray:
     h, w = card.shape[:2]
     out = np.zeros((H, W, 3), np.uint8)
@@ -89,7 +167,11 @@ def image_frames(path: str, n: int, darken=False, force_full=False):
         src = src.filter(ImageFilter.GaussianBlur(8))
         src = Image.blend(src, Image.new("RGB", src.size, (0, 0, 0)), 0.62)
     full = force_full or src.width / src.height >= FULL_BLEED_MIN
-    tw, th = (W, H) if full else _card_size(src.width / src.height)
+    if not full and not darken and random.random() < 0.70:
+        yield from _grow_frames(src, _blur_bg(src), n)
+        return
+    tw, th = (W, H) if full else _fill_size(src.width / src.height)
+    bg = None if full else _blur_bg(src)
     s = max(tw / src.width, th / src.height) * 1.12
     src = src.resize((max(tw, round(src.width * s)), max(th, round(src.height * s))), Image.LANCZOS)
     bw, bh = (src.height * tw / th, src.height) if src.width / src.height > tw / th else (src.width, src.width * th / tw)
@@ -112,7 +194,7 @@ def image_frames(path: str, n: int, darken=False, force_full=False):
             cy -= sy * (0.7 - 1.4 * t)
         fr = np.asarray(src.transform((tw, th), Image.Transform.EXTENT,
                                       (cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2), Image.BILINEAR))
-        yield fr if full else _on_black(fr)
+        yield fr if full else _on_bg(fr, bg)
 
 
 def parallax_frames(path: str, depth_path: str, n: int, strength: float = 1.0):
@@ -193,7 +275,8 @@ def video_frames(path: str, n: int, aspect: float = 16 / 9, archival=False, ss: 
         tw, th = W, H
         vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
     else:
-        tw, th = _card_size(aspect if aspect > 0.3 else 4 / 3)
+        a = aspect if aspect > 0.3 else 4 / 3
+        tw, th = _card_size(a) if archival else _fill_size(a)
         vf = f"scale={tw}:{th}:force_original_aspect_ratio=increase,crop={tw}:{th}"
     remote = path.startswith("http")
     if archival and not ss:
@@ -209,6 +292,7 @@ def video_frames(path: str, n: int, aspect: float = 16 / 9, archival=False, ss: 
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     size, last, got = tw * th * 3, None, 0
     flick = 0.0
+    bg = None
     try:
         while got < n:
             buf = p.stdout.read(size)
@@ -218,7 +302,14 @@ def video_frames(path: str, n: int, aspect: float = 16 / 9, archival=False, ss: 
             if archival:
                 flick = flick * 0.6 + random.uniform(-6, 6)
                 fr = _sepia(fr, flick)
-            last = fr if full else _on_black(fr)
+            if full:
+                last = fr
+            elif archival:
+                last = _on_black(fr)
+            else:
+                if bg is None:
+                    bg = _blur_bg(Image.fromarray(fr))
+                last = _on_bg(fr, bg)
             got += 1
             yield last
     finally:
