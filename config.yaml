@@ -1,0 +1,96 @@
+# Central configuration. Everything tunable lives here, not in code.
+
+channel:
+  name: "Dharma Path"            # placeholder, change to your channel name
+  language: "en"
+  target_words: [1200, 1400]     # ~10.5-12 min incl. quotes and pauses (measured: 1571 words = 13.6 min, 2269 = 16.1)
+  audience: >
+    Young men and women (18-35) who watch philosophy, history and mindset
+    essays (Stoicism, Nietzsche, Machiavelli) and want depth rather than
+    motivation, but have never seriously met Indian and Eastern thought.
+
+# LLM providers are tried in order. A provider without its API key in the
+# environment is skipped. Model lists are tried in order too, so a retired
+# model name just falls through to the next one. Each run also asks the
+# provider which models exist and appends the best ones, so retired names
+# do not break the pipeline.
+llm:
+  providers:
+    - name: gemini
+      key_env: GEMINI_API_KEY
+      models: ["gemini-flash-latest"]   # more are discovered automatically at runtime
+    - name: groq
+      key_env: GROQ_API_KEY
+      base_url: "https://api.groq.com/openai/v1"
+      models: []                         # discovered automatically
+    - name: openrouter
+      key_env: OPENROUTER_API_KEY
+      base_url: "https://openrouter.ai/api/v1"
+      models: []                         # discovered automatically (":free" models only)
+  temperature: 0.8
+
+writing:
+  critic_min_score: 7.5          # out of 10; below this the script is revised
+  max_revisions: 2
+  verses_for_research: 18        # how many candidate verses the writer may cite
+  max_quotes_per_video: 4
+  quote_translation: siva        # siva | purohit | gambir | adi (see corpus/gita.jsonl)
+
+tts:
+  engine: kokoro
+  voice: "am_michael*0.6+am_onyx*0.4"   # blend of two Kokoro voices. Alternatives: am_michael, am_onyx, am_fenrir
+  speed: 0.88
+  lead_in: 0.8                   # seconds of silence before the first word
+  pause_between_sentences: 0.32
+  dramatic_pause: 1.0            # extra silence where the script says [pause]
+  pause_between_paragraphs: 1.0
+  pause_after_quote: 1.6
+
+visuals:
+  providers: ["ai", "commons", "placeholder"]   # ai = generated paintings, commons = real paintings + archival film. No stock footage (pexels/pixabay) on purpose.
+  ai:                            # Cloudflare Workers AI (free daily allocation), needs CF_ACCOUNT_ID + CF_API_TOKEN
+    model: "@cf/black-forest-labs/flux-1-schnell"   # Apache 2.0
+    steps: 4                     # 1-8; more = finer but uses the free allocation faster
+    max_per_video: 60            # free allocation (10,000 neurons/day) measured: about 60-70 pictures per day
+    look: oil                    # oil | graphic_novel   (workflow input "look" overrides it per run)
+    looks:
+      oil:
+        style: >
+          Oil painting in the manner of a 19th-century academic history painting,
+          museum masterpiece, dramatic chiaroscuro, single warm light source, deep
+          shadows, muted palette of ochre, umber, sepia and dull gold, visible brushstrokes,
+          fine craquelure, solemn melancholic mood, no text, no frame, no signature
+        shares: "ai about 55%, art about 30%"   # how the picture editor splits generated and real works
+      graphic_novel:
+        style: >
+          Mature graphic novel illustration, bold confident ink linework with
+          cross-hatching, dramatic cinematic lighting with deep black shadows, limited
+          earthy palette of ochre, burnt sienna, deep indigo and muted gold, subtle
+          paper texture, painterly colouring, epic wide composition, serious adult tone,
+          no text, no speech bubbles, no panels, no border, no signature
+        shares: "ai 100%: every shot is a generated drawing, no real artworks, no film"
+        sources: ["ai"]          # enforced in code: other shots are redrawn by the AI (real works stay only as fallback)
+  parallax: true                 # 2.5D camera move from a depth map (Depth Anything V2 Small, CPU)
+  dust: true                     # a few drifting dust motes over still pictures
+  seconds_per_shot: [8, 13]      # longer shots: parallax keeps them alive, and the AI allocation lasts a whole video
+  resolution: [1920, 1080]
+  fps: 25
+  commons_categories_hint: >
+    The channel's anchor is Indian art; Western paintings are the occasional
+    metaphor, not the default.
+
+audio:
+  music_dir: "assets/music"      # your own tracks (mp3/wav/flac) win if present
+  # otherwise: a public-domain / CC-BY recording from Wikimedia Commons (credited in the description)
+  commons_music: ["Erik Satie Gnossienne", "Erik Satie Gymnopédie", "Beethoven Moonlight Sonata",
+                  "Chopin Nocturne", "Debussy Clair de lune", "Chopin Prelude E minor", "Satie piano"]
+  music_volume_db: -23
+
+upload:
+  privacy: "private"             # Plan C: you flip it to public yourself
+  category_id: "27"              # Education
+  default_tags: ["hindu philosophy", "bhagavad gita", "vedanta", "self improvement", "spirituality", "mindset"]
+  made_for_kids: false
+
+schedule:
+  history_file: "data/history.json"

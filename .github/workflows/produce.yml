@@ -1,0 +1,175 @@
+name: Produce video
+
+# Two modes, chosen automatically:
+# - Manual upload (default): YouTube secrets are NOT set. The video, thumbnail,
+#   title, description and tags are stored as a download for 14 days, and an
+#   issue (= e-mail to you) links to them.
+# - Auto upload: YT_CLIENT_ID / YT_CLIENT_SECRET / YT_REFRESH_TOKEN are set.
+#   The video is uploaded as PRIVATE and the issue links to YouTube Studio.
+
+on:
+  schedule:
+    - cron: "17 8 * * *"        # daily, 08:17 UTC (09:17 Swiss winter time), right after the free Gemini quota resets
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload to YouTube (only if YouTube secrets are set)"
+        type: boolean
+        default: true
+      look:
+        description: "Visual look for this run (empty = config.yaml)"
+        type: choice
+        options: ["", "oil", "graphic_novel"]
+        default: ""
+
+permissions:
+  contents: write   # commit data/history.json
+  issues: write     # "video ready" notification
+
+concurrency:
+  group: produce
+  cancel-in-progress: false
+
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Check setup
+        id: setup
+        env:
+          HAS_LLM: ${{ secrets.GEMINI_API_KEY != '' || secrets.GROQ_API_KEY != '' || secrets.OPENROUTER_API_KEY != '' }}
+          HAS_YT: ${{ secrets.YT_REFRESH_TOKEN != '' }}
+          WANT_UPLOAD: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
+        run: |
+          if [ "$HAS_LLM" != "true" ]; then
+            echo "::notice::No LLM key set yet (see SETUP.md). Skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_YT" = "true" ] && [ "$WANT_UPLOAD" = "true" ]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg
+        if: steps.setup.outputs.ready == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Install Python deps
+        if: steps.setup.outputs.ready == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Cache voice model
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: kokoro-v1.0
+
+      - name: Cache depth model
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: models/depth
+          key: depth-anything-v2-small-onnx
+
+      - name: Produce
+        id: produce
+        if: steps.setup.outputs.ready == 'true'
+        shell: bash
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          LOOK: ${{ inputs.look }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          RENDER_WORKERS: "3"
+        run: |
+          set -o pipefail
+          FLAGS=""
+          [ "${{ steps.setup.outputs.upload }}" != "true" ] && FLAGS="--no-upload"
+          python run.py $FLAGS 2>&1 | tee run.log
+          OUT=$(ls -d out/*/ | tail -1)
+          echo "out_dir=$OUT" >> "$GITHUB_OUTPUT"
+          # flat folder for the download
+          mkdir -p release
+          cp "$OUT"final.mp4 release/video.mp4
+          cp "$OUT"thumbnail.jpg "$OUT"title.txt "$OUT"description.txt "$OUT"tags.txt "$OUT"subtitles.srt release/ 2>/dev/null || true
+
+      - name: Upload video package (manual-upload mode)
+        id: package
+        if: steps.setup.outputs.ready == 'true' && steps.setup.outputs.upload != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ github.run_number }}
+          retention-days: 14
+          compression-level: 0
+          path: release/
+
+      - name: Save history
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          git config user.name "video-bot"
+          git config user.email "video-bot@users.noreply.github.com"
+          git add -A data
+          git commit -m "history: $(cat release/title.txt)" || true
+          git pull --rebase -q && git push
+
+      - name: Notify (opens an issue, GitHub e-mails you)
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ARTIFACT_URL: ${{ steps.package.outputs.artifact-url }}
+        run: |
+          R=${{ steps.produce.outputs.out_dir }}result.json
+          ID=$(jq -r .video_id "$R")
+          TITLE=$(cat release/title.txt)
+          {
+            echo "**$TITLE** ($(jq -r .duration_min "$R") min). Critic scores per draft: $(jq -c .critic_scores "$R")"
+            echo
+            if [ "$ID" != "null" ]; then
+              echo "Uploaded as private. Review and publish: https://studio.youtube.com/video/$ID/edit"
+            else
+              echo "### Download"
+              echo "${ARTIFACT_URL:-$RUN_URL} (zip with video.mp4, subtitles.srt, thumbnail.jpg, title, description, tags; kept 14 days)"
+              echo
+              echo "### Title"
+              echo '```'; cat release/title.txt; echo; echo '```'
+              echo "### Description"
+              echo '```'; cat release/description.txt; echo; echo '```'
+              echo "### Tags"
+              echo '```'; cat release/tags.txt; echo; echo '```'
+            fi
+            echo
+            echo "Close this issue once the video is published."
+          } > body.md
+          gh issue create --title "Ready: $TITLE" --body-file body.md
+
+      - name: Keep logs for debugging
+        if: always() && steps.setup.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_number }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            run.log
+            out/*/state.json
