@@ -8,9 +8,8 @@ name: Produce video
 #   The video is uploaded as PRIVATE and the issue links to YouTube Studio.
 
 on:
-  # schedule: manual runs only on this repo; uncomment to run daily too
-  # schedule:
-  #   - cron: "17 8 * * *"        # daily, 08:17 UTC (09:17 Swiss winter time), right after the free Gemini quota resets
+  schedule:
+    - cron: "17 4 * * *"        # daily, 04:17 UTC = 10:17 Bangladesh time
   workflow_dispatch:
     inputs:
       upload:
