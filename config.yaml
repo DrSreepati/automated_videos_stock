@@ -1,13 +1,13 @@
 # Central configuration. Everything tunable lives here, not in code.
 
 channel:
-  name: "Dharma Path"            # placeholder, change to your channel name
-  language: "en"
-  target_words: [1200, 1400]     # ~10.5-12 min incl. quotes and pauses (measured: 1571 words = 13.6 min, 2269 = 16.1)
+  name: "Dr. Sreepati Das"            # Bangla channel: Hindu wisdom in Bengali
+  language: "bn"
+  target_words: [1200, 1400]     # ~10-12 min incl. quotes and pauses
   audience: >
-    Young men and women (18-35) who watch philosophy, history and mindset
-    essays (Stoicism, Nietzsche, Machiavelli) and want depth rather than
-    motivation, but have never seriously met Indian and Eastern thought.
+    বাংলাভাষী প্রাপ্তবয়স্ক দর্শক - যারা ভগবদ্গীতা, উপনিষদ, বেদান্ত, হিন্দু
+    ধর্মশাস্ত্র, ধ্যান ও আত্ম-উপলব্ধি সম্পর্কে প্রামাণিক, পরিষ্কার ও গভীর ব্যাখ্যা
+    শুনতে চান; অতিরঞ্জিত মোটিভেশনাল কথা নয়।
 
 # LLM providers are tried in order. A provider without its API key in the
 # environment is skipped. Model lists are tried in order too, so a retired
@@ -33,13 +33,14 @@ writing:
   critic_min_score: 7.5          # out of 10; below this the script is revised
   max_revisions: 2
   verses_for_research: 18        # how many candidate verses the writer may cite
-  max_quotes_per_video: 4
+  max_quotes_per_video: 2
   quote_translation: siva        # siva | purohit | gambir | adi (see corpus/gita.jsonl)
 
 tts:
-  engine: kokoro
-  voice: "am_michael*0.6+am_onyx*0.4"   # blend of two Kokoro voices. Alternatives: am_michael, am_onyx, am_fenrir
-  speed: 0.88
+  engine: edge                   # edge = Microsoft Edge TTS (free, no key, Bengali voices). kokoro = English only
+  voice: "bn-BD-PradeepNeural"   # calm adult male Bangla voice. Female: bn-BD-NabanitaNeural
+  quote_voice: "en-US-GuyNeural" # the code-inserted verse translation is English; a Bangla voice cannot read it naturally
+  speed: 0.95                    # 1.0 = natural; slightly slower for a documentary feel
   lead_in: 0.8                   # seconds of silence before the first word
   pause_between_sentences: 0.32
   dramatic_pause: 1.0            # extra silence where the script says [pause]
@@ -60,7 +61,7 @@ visuals:
           museum masterpiece, dramatic chiaroscuro, single warm light source, deep
           shadows, muted palette of ochre, umber, sepia and dull gold, visible brushstrokes,
           fine craquelure, solemn melancholic mood, no text, no frame, no signature
-        shares: "ai about 45%, art about 20%, stock about 25%"   # how the picture editor splits generated paintings, real artworks and stock video
+        shares: "stock about 60%, ai about 30%, art about 10%"   # stock footage first on this channel
       graphic_novel:
         style: >
           Mature graphic novel illustration, bold confident ink linework with
@@ -70,9 +71,9 @@ visuals:
           no text, no speech bubbles, no panels, no border, no signature
         shares: "ai 100%: every shot is a generated drawing, no real artworks, no film"
         sources: ["ai"]          # enforced in code: other shots are redrawn by the AI (real works stay only as fallback)
-  parallax: true                 # 2.5D camera move from a depth map (Depth Anything V2 Small, CPU)
+  parallax: true                 # 2.5D camera move from a depth map (Depth Anything V2 Small, CPU) - still images only
   dust: true                     # a few drifting dust motes over still pictures
-  seconds_per_shot: [8, 13]      # longer shots: parallax keeps them alive, and the AI allocation lasts a whole video
+  seconds_per_shot: [7, 11]      # stock clips: a bit shorter keeps them lively
   resolution: [1920, 1080]
   fps: 25
   commons_categories_hint: >
@@ -89,7 +90,7 @@ audio:
 upload:
   privacy: "private"             # Plan C: you flip it to public yourself
   category_id: "27"              # Education
-  default_tags: ["hindu philosophy", "bhagavad gita", "vedanta", "self improvement", "spirituality", "mindset"]
+  default_tags: ["হিন্দু দর্শন", "ভগবদ্গীতা", "বেদান্ত", "উপনিষদ", "bangla gita", "hindu philosophy bangla", "spirituality bangla", "ধ্যান"]
   made_for_kids: false
 
 schedule:
