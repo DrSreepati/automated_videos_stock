@@ -5,14 +5,15 @@ accurately.
 Audience: {audience}
 
 Score each idea 1-10 on:
-- click: would the title + a dark painting thumbnail make someone stop scrolling?
-- depth: is the thesis genuinely non-obvious and ambivalent, not a platitude?
+- click: would the title + a warm painting thumbnail make someone stop scrolling?
+- depth: is the thesis genuinely non-obvious, not a platitude?
 - story: is there a strong case study with concrete scenes, well documented?
-- fit: does it offer something the Stoicism channels do not?
+- fit: does it offer something the Bangla viewer cannot get from the English
+  philosophy channels?
 
 Ideas:
 {ideas}
 
 Return JSON: {{"scores": [{{"index": 0, "click": 0, "depth": 0, "story": 0, "fit": 0}}, ...],
 "chosen_index": <int>, "reason": "<one sentence>",
-"thumbnail_text": "<2-4 WORDS, all caps, the emotional core, different from the title>"}}
+"thumbnail_text": "<2-4 ENGLISH words, ALL CAPS, the emotional core, different from the title. The thumbnail renderer draws Latin letters only, so never write Bangla here>"}}
